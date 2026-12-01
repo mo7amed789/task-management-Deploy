@@ -69,6 +69,27 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     ProblemDetails = problem
                 });
         }
+        if (exception is McpUsageLimitExceededException)
+        {
+            httpContext.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
+
+            var usageProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "MCP usage limit reached.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = usageProblem
+                });
+        }
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,

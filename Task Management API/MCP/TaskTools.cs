@@ -355,13 +355,7 @@ public sealed class TaskTools
     {
         var userId = GetCurrentUserId();
 
-        var canUseMcp =
-            await _entitlementService.CanUseMcpAsync(userId);
-
-        if (!canUseMcp)
-        {
-            throw new ProSubscriptionRequiredException();
-        }
+        await _entitlementService.ConsumeMcpUsageAsync(userId);
 
         return userId;
     }

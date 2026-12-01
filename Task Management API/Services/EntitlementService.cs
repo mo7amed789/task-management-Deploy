@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Task_Management_API.Data;
 using Task_Management_API.Enums;
+using Task_Management_API.Exceptions;
 using Task_Management_API.Models.Subscription;
 using Task_Management_API.Services.Interfaces;
 
@@ -82,5 +83,64 @@ public sealed class EntitlementService : IEntitlementService
             cancellationToken);
 
         return plan.McpEnabled;
+    }
+
+    public async Task ConsumeMcpUsageAsync(
+        int userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await _db.Database.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable,
+                cancellationToken);
+
+        var plan = await GetCurrentPlanAsync(
+            userId,
+            cancellationToken);
+
+        if (!plan.McpEnabled)
+        {
+            throw new ProSubscriptionRequiredException();
+        }
+
+        var now = DateTime.UtcNow;
+        var month = new DateTime(
+            now.Year,
+            now.Month,
+            1,
+            0,
+            0,
+            0,
+            DateTimeKind.Utc);
+
+        var usage = await _db.McpUsages
+            .SingleOrDefaultAsync(
+                x => x.UserId == userId && x.Month == month,
+                cancellationToken);
+
+        if (usage is null)
+        {
+            usage = new McpUsage
+            {
+                UserId = userId,
+                Month = month,
+                UsageCount = 0,
+                UpdatedAt = now
+            };
+
+            _db.McpUsages.Add(usage);
+        }
+
+        if (usage.UsageCount >= plan.MonthlyMcpLimit)
+        {
+            throw new McpUsageLimitExceededException(
+                plan.MonthlyMcpLimit);
+        }
+
+        usage.UsageCount++;
+        usage.UpdatedAt = now;
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

@@ -17,5 +17,9 @@ namespace Task_Management_API.Services.Interfaces
         Task<bool> CanUseMcpAsync(
             int userId,
             CancellationToken cancellationToken = default);
+
+        Task ConsumeMcpUsageAsync(
+            int userId,
+            CancellationToken cancellationToken = default);
     }
 }
