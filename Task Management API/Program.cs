@@ -46,6 +46,7 @@ namespace Task_Management_API
             builder.Services.AddAuthorization();
             builder.Services.AddProblemDetails();
             builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+            builder.Services.AddScoped<IEntitlementService, EntitlementService>();
             // =====================================================
             // CONTROLLERS
             // =====================================================

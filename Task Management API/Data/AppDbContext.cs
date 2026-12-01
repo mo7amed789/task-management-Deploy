@@ -1,5 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Task_Management_API.Enums;
 using Task_Management_API.Models;
+using Task_Management_API.Models.Subscription;
 using Task = Task_Management_API.Models.Task;
 
 namespace Task_Management_API.Data
@@ -14,6 +16,10 @@ namespace Task_Management_API.Data
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<RecurringTask> RecurringTasks { get; set; }
+        public DbSet<Plan> Plans { get; set; }
+        public DbSet<Subscription> Subscriptions { get; set; }
+        public DbSet<Payment> Payments { get; set; }
+        public DbSet<McpUsage> McpUsages { get; set; }
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
         {
@@ -73,8 +79,122 @@ namespace Task_Management_API.Data
                     .HasForeignKey(x => x.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+            modelBuilder.Entity<Plan>(entity =>
+            {
+                entity.HasKey(x => x.Id);
 
+                entity.HasIndex(x => x.Code)
+                    .IsUnique();
 
+                entity.Property(x => x.Code)
+                    .HasConversion<int>();
+
+                entity.Property(x => x.Name)
+                    .HasMaxLength(100)
+                    .IsRequired();
+
+                entity.Property(x => x.Currency)
+                    .HasMaxLength(3)
+                    .IsRequired();
+            });
+
+            modelBuilder.Entity<Subscription>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => new
+                {
+                    x.UserId,
+                    x.Status
+                });
+
+                entity.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(x => x.Plan)
+                    .WithMany(x => x.Subscriptions)
+                    .HasForeignKey(x => x.PlanId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.Property(x => x.Status)
+                    .HasConversion<int>();
+            });
+
+            modelBuilder.Entity<Payment>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => x.IdempotencyKey)
+                    .IsUnique();
+
+                entity.HasIndex(x => x.ProviderTransactionId)
+                    .IsUnique()
+                    .HasFilter("[ProviderTransactionId] IS NOT NULL");
+
+                entity.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasOne(x => x.Subscription)
+                    .WithMany(x => x.Payments)
+                    .HasForeignKey(x => x.SubscriptionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.Property(x => x.Status)
+                    .HasConversion<int>();
+
+                entity.Property(x => x.Currency)
+                    .HasMaxLength(3)
+                    .IsRequired();
+
+                entity.Property(x => x.Provider)
+                    .HasMaxLength(50)
+                    .IsRequired();
+            });
+
+            modelBuilder.Entity<McpUsage>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => new
+                {
+                    x.UserId,
+                    x.Month
+                })
+                .IsUnique();
+
+                entity.HasOne(x => x.User)
+                    .WithMany()
+                    .HasForeignKey(x => x.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<Plan>().HasData(
+    new Plan
+    {
+        Id = 1,
+        Code = PlanCode.Free,
+        Name = "Free",
+        PriceMinor = 0,
+        Currency = "EGP",
+        ActiveTaskLimit = 20,
+        McpEnabled = false,
+        MonthlyMcpLimit = 0
+    },
+    new Plan
+    {
+        Id = 2,
+        Code = PlanCode.Pro,
+        Name = "Pro",
+        PriceMinor = 0,
+        Currency = "EGP",
+        ActiveTaskLimit = 500,
+        McpEnabled = true,
+        MonthlyMcpLimit = 1000
+    }
+);
 
         }
     }

@@ -3,16 +3,20 @@ using Task_Management_API.Data;
 using Task_Management_API.Dtos.Tasks;
 using Task_Management_API.Enums;
 using Task_Management_API.Services.Interfaces;
+using System.Data;
+using Task_Management_API.Exceptions;
 
 namespace Task_Management_API.Services
 {
     public class TaskService : ITaskService
     {
         private readonly AppDbContext _context;
+        private readonly IEntitlementService _entitlementService;
 
-        public TaskService(AppDbContext context)
+        public TaskService(AppDbContext context,IEntitlementService entitlementService)
         {
             _context = context;
+            _entitlementService = entitlementService;
         }
 
         // GET ALL TASKS
@@ -84,6 +88,22 @@ namespace Task_Management_API.Services
             CreateTaskDto createTaskDto,
             int userId)
         {
+            await using var transaction =
+            await _context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable);
+
+            var canCreate =
+                await _entitlementService.CanCreateTaskAsync(userId);
+
+            if (!canCreate)
+            {
+                var plan =
+                    await _entitlementService.GetCurrentPlanAsync(userId);
+
+                throw new PlanLimitExceededException(
+                    $"Your current plan allows up to " +
+                    $"{plan.ActiveTaskLimit} active tasks.");
+            }
             var task = new Models.Task
             {
                 Title = createTaskDto.Title.Trim(),
@@ -107,7 +127,7 @@ namespace Task_Management_API.Services
             _context.Set<Models.Task>().Add(task);
 
             await _context.SaveChangesAsync();
-
+            await transaction.CommitAsync();
             return new TaskResponseDto
             {
                 Id = task.Id,

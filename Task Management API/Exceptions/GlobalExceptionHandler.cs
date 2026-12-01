@@ -1,6 +1,7 @@
 ﻿
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Task_Management_API.Exceptions;
 
 namespace Task_Management_API.Exceptions;
 
@@ -26,7 +27,27 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             exception,
             "An unhandled exception occurred. TraceId: {TraceId}",
             httpContext.TraceIdentifier);
+        if (exception is PlanLimitExceededException)
+        {
+            httpContext.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
 
+            var limitProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Plan limit reached.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = limitProblem
+                });
+        }
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,
