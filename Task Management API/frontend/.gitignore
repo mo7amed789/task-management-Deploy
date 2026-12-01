@@ -1,0 +1,9 @@
+node_modules/
+node_modules.partial/
+node_modules.partial2/
+dist/
+.env
+.env.botkeep
+.env.production.local
+
+.vercel
