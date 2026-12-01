@@ -48,6 +48,27 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     ProblemDetails = limitProblem
                 });
         }
+        if (exception is ProSubscriptionRequiredException)
+        {
+            httpContext.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
+
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Pro subscription required.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = problem
+                });
+        }
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,

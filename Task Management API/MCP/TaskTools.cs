@@ -1,15 +1,17 @@
 ﻿
-using System.ComponentModel;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.Server;
+using System.ComponentModel;
+using System.Security.Claims;
 using Task_Management_API.Data;
-using Task_Management_API.Models;
-using Task_Management_API.Dtos.Tasks;
 using Task_Management_API.Dtos.RecurringTasks;
+using Task_Management_API.Dtos.Tasks;
 using Task_Management_API.Enums;
+using Task_Management_API.Exceptions;
+using Task_Management_API.Models;
+using Task_Management_API.Services;
 using Task_Management_API.Services.Interfaces;
 
 namespace Task_Management_API.Mcp;
@@ -22,17 +24,20 @@ public sealed class TaskTools
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly AppDbContext _db;
     private readonly IRecurringTaskService _recurringTaskService;
+    private readonly IEntitlementService _entitlementService;
 
     public TaskTools(
-        ITaskService taskService,
-        IHttpContextAccessor httpContextAccessor,
-        AppDbContext db,
-        IRecurringTaskService recurringTaskService)
+    ITaskService taskService,
+    IHttpContextAccessor httpContextAccessor,
+    AppDbContext db,
+    IRecurringTaskService recurringTaskService,
+    IEntitlementService entitlementService)
     {
         _taskService = taskService;
         _httpContextAccessor = httpContextAccessor;
         _db = db;
         _recurringTaskService = recurringTaskService;
+        _entitlementService = entitlementService;
     }
 
     private int GetCurrentUserId()
@@ -57,12 +62,13 @@ public sealed class TaskTools
         return userId;
     }
 
+
     // 1. Get all tasks belonging to the current user
     [McpServerTool]
     [Description("يعرض جميع مهام المستخدم الذي سجّل دخوله فقط.")]
     public async Task<object> GetMyTasks()
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
 
         var tasks = (
             await _taskService.GetAllTasksAsync(
@@ -84,7 +90,7 @@ public sealed class TaskTools
         [Description("رقم المهمة المطلوب جلبها.")]
         int id)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
 
         var task = await _taskService.GetTaskByIdAsync(
             id,
@@ -104,7 +110,7 @@ public sealed class TaskTools
         [Description("بيانات المهمة الجديدة.")]
         CreateTaskDto input)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
 
         var createdTask = await _taskService.CreateTaskAsync(
             input,
@@ -127,7 +133,7 @@ public sealed class TaskTools
         [Description("البيانات الجديدة للمهمة.")]
         UpdateTaskDto input)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
 
         var updatedTask = await _taskService.UpdateTaskAsync(
             id,
@@ -153,7 +159,7 @@ public sealed class TaskTools
         [Description("رقم المهمة المطلوب حذفها.")]
         int id)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
 
         var deleted = await _taskService.DeleteTaskAsync(
             id,
@@ -179,7 +185,7 @@ public sealed class TaskTools
     public async Task<object> SearchMyTasks(
         [Description("كلمة البحث في عنوان المهمة أو وصفها.")] string query)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var normalized = query?.Trim() ?? string.Empty;
         if (normalized.Length == 0)
             return new { Count = 0, Tasks = Array.Empty<TaskResponseDto>() };
@@ -196,7 +202,7 @@ public sealed class TaskTools
     [Description("يعطي ملخصاً سريعاً لمهام المستخدم: الإجمالي والحالات والأولوية والمهام المتأخرة.")]
     public async Task<object> GetTaskSummary()
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var tasks = (await _taskService.GetAllTasksAsync(userId, false)).ToList();
         var now = DateTimeOffset.UtcNow;
         return new
@@ -216,7 +222,7 @@ public sealed class TaskTools
     [Description("يعرض المهام غير المكتملة التي تجاوزت موعدها.")]
     public async Task<object> GetOverdueTasks()
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var now = DateTimeOffset.UtcNow;
         var tasks = (await _taskService.GetAllTasksAsync(userId, false))
             .Where(task => task.Status != TaskStatuse.Completed && task.DueDate.HasValue && task.DueDate.Value < now)
@@ -230,7 +236,7 @@ public sealed class TaskTools
     public async Task<object> CompleteTask(
         [Description("رقم المهمة.")] int id)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var task = await _taskService.GetTaskByIdAsync(id, userId, false)
             ?? throw new KeyNotFoundException($"لم يتم العثور على المهمة رقم {id}.");
         var updated = await _taskService.UpdateTaskAsync(id, new UpdateTaskDto
@@ -250,7 +256,7 @@ public sealed class TaskTools
         [Description("رقم المهمة.")] int id,
         [Description("الموعد الجديد بصيغة ISO-8601.")] DateTimeOffset dueDate)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var task = await _taskService.GetTaskByIdAsync(id, userId, false)
             ?? throw new KeyNotFoundException($"لم يتم العثور على المهمة رقم {id}.");
         var updated = await _taskService.UpdateTaskAsync(id, new UpdateTaskDto
@@ -268,7 +274,7 @@ public sealed class TaskTools
     [Description("ينشئ تنبيهات إضافية لمهام المستخدم ذات الأولوية الحرجة، مع منع تكرار التنبيه لنفس المهمة.")]
     public async Task<object> AlertCriticalTasks(CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var criticalTasks = await _db.Task.AsNoTracking()
             .Where(task => task.UserId == userId && task.Priority == TaskPriority.Critical && !task.IsCompleted)
             .Select(task => new { task.Id, task.Title, task.DueDate })
@@ -315,7 +321,7 @@ public sealed class TaskTools
     [Description("يعرض الخطط والمهام المتكررة المنفصلة عن المهام اليومية، مثل الصيام أو قراءة القرآن.")]
     public async Task<object> GetRecurringTasks()
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetMcpUserIdAsync();
         var tasks = (await _recurringTaskService.GetAllAsync(userId, false)).ToList();
         return new { Count = tasks.Count, Tasks = tasks };
     }
@@ -324,7 +330,7 @@ public sealed class TaskTools
     [Description("ينشئ خطة متكررة يومية أو أسبوعية. استخدم DaysOfWeekMask: الأحد 1، الاثنين 2، الثلاثاء 4، الأربعاء 8، الخميس 16، الجمعة 32، السبت 64.")]
     public async Task<object> CreateRecurringTask(CreateRecurringTaskDto input)
     {
-        var item = await _recurringTaskService.CreateAsync(input, GetCurrentUserId());
+        var item = await _recurringTaskService.CreateAsync(input, await GetMcpUserIdAsync());
         return new { Success = true, Task = item };
     }
 
@@ -332,7 +338,7 @@ public sealed class TaskTools
     [Description("يعدّل خطة متكررة يملكها المستخدم الحالي.")]
     public async Task<object> UpdateRecurringTask(int id, UpdateRecurringTaskDto input)
     {
-        var item = await _recurringTaskService.UpdateAsync(id, input, GetCurrentUserId(), false)
+        var item = await _recurringTaskService.UpdateAsync(id, input, await GetMcpUserIdAsync(), false)
             ?? throw new KeyNotFoundException("لم يتم العثور على الخطة المتكررة.");
         return new { Success = true, Task = item };
     }
@@ -341,8 +347,22 @@ public sealed class TaskTools
     [Description("يحذف خطة متكررة يملكها المستخدم الحالي.")]
     public async Task<object> DeleteRecurringTask(int id)
     {
-        if (!await _recurringTaskService.DeleteAsync(id, GetCurrentUserId(), false))
+        if (!await _recurringTaskService.DeleteAsync(id, await GetMcpUserIdAsync(), false))
             throw new KeyNotFoundException("لم يتم العثور على الخطة المتكررة.");
         return new { Success = true, TaskId = id };
+    }
+    private async Task<int> GetMcpUserIdAsync()
+    {
+        var userId = GetCurrentUserId();
+
+        var canUseMcp =
+            await _entitlementService.CanUseMcpAsync(userId);
+
+        if (!canUseMcp)
+        {
+            throw new ProSubscriptionRequiredException();
+        }
+
+        return userId;
     }
 }
