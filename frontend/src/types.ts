@@ -38,3 +38,15 @@ export interface TaskRequest {
   priority: TaskPriority
   dueDate: string | null
 }
+
+export interface SubscriptionStatus {
+  plan: string
+  planName: string
+  status: string
+  activeTaskCount: number
+  activeTaskLimit: number
+  mcpEnabled: boolean
+  mcpUsage: number
+  mcpMonthlyLimit: number
+  endsAt: string | null
+}

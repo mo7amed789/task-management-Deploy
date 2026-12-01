@@ -1,4 +1,4 @@
-import type { AuthResponse, LoginRequest, RegisterRequest, Task, TaskRequest } from './types'
+import type { AuthResponse, LoginRequest, RegisterRequest, SubscriptionStatus, Task, TaskRequest } from './types'
 
 const API_URL = (
   import.meta.env.VITE_API_URL ??
@@ -43,6 +43,7 @@ export const api = {
   login: (data: LoginRequest) => request<AuthResponse>('/api/Auth/login', { method: 'POST', body: JSON.stringify(data) }),
   register: (data: RegisterRequest) => request<AuthResponse>('/api/Auth/register', { method: 'POST', body: JSON.stringify(data) }),
   getTasks: () => request<Task[]>('/api/Task'),
+  getSubscription: () => request<SubscriptionStatus>('/Subscription/me'),
   createTask: (data: TaskRequest) => request<Task>('/api/Task', { method: 'POST', body: JSON.stringify(data) }),
   updateTask: (id: number, data: TaskRequest) => request<Task>(`/api/Task/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteTask: (id: number) => request<void>(`/api/Task/${id}`, { method: 'DELETE' })
