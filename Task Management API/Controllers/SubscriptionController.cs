@@ -46,6 +46,14 @@ public sealed class SubscriptionController : ControllerBase
                 userId,
                 cancellationToken);
 
+        var upgradePlan = plan.Code == PlanCode.Pro
+            ? null
+            : await _db.Plans
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    x => x.Code == PlanCode.Pro,
+                    cancellationToken);
+
         var now = DateTime.UtcNow;
         var month = new DateTime(
             now.Year,
@@ -76,6 +84,9 @@ public sealed class SubscriptionController : ControllerBase
         {
             Plan = plan.Code.ToString(),
             PlanName = plan.Name,
+            PriceMinor = plan.PriceMinor,
+            UpgradePriceMinor = upgradePlan?.PriceMinor ?? 0,
+            Currency = plan.Currency,
             Status = subscription?.Status.ToString() ?? "Active",
             ActiveTaskCount = activeTaskCount,
             ActiveTaskLimit = plan.ActiveTaskLimit,

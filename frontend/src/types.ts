@@ -42,6 +42,9 @@ export interface TaskRequest {
 export interface SubscriptionStatus {
   plan: string
   planName: string
+  priceMinor: number
+  upgradePriceMinor: number
+  currency: string
   status: string
   activeTaskCount: number
   activeTaskLimit: number
@@ -49,4 +52,48 @@ export interface SubscriptionStatus {
   mcpUsage: number
   mcpMonthlyLimit: number
   endsAt: string | null
+}
+
+export interface PaymentIntentResponse {
+  paymentId: number
+  status: string
+  checkoutUrl: string
+  amountMinor: number
+  currency: string
+}
+
+export interface AdminPayment {
+  paymentId: number
+  userId: number
+  userName: string
+  userEmail: string
+  plan: string
+  status: string
+  amountMinor: number
+  currency: string
+  provider: string
+  failureCode?: string | null
+  createdAt: string
+  paidAt?: string | null
+  refundedAt?: string | null
+}
+
+export interface RefundResponse {
+  paymentId: number
+  status: string
+  amountMinor: number
+  refundedAt?: string | null
+}
+
+export interface PaymentStatus {
+  paymentId: number
+  plan: string
+  status: string
+  amountMinor: number
+  currency: string
+  provider: string
+  failureCode?: string | null
+  createdAt: string
+  paidAt?: string | null
+  refundedAt?: string | null
 }

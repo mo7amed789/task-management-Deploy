@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Task_Management_API.Data;
 using Task_Management_API.Exceptions;
 using Task_Management_API.Services;
@@ -47,6 +49,50 @@ namespace Task_Management_API
             builder.Services.AddProblemDetails();
             builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
             builder.Services.AddScoped<IEntitlementService, EntitlementService>();
+            builder.Services.AddHttpClient("Paymob");
+            builder.Services.AddScoped<IPaymentProvider, PaymobPaymentProvider>();
+            builder.Services.AddScoped<IPaymentService, PaymentService>();
+            // =====================================================
+            // RATE LIMITING
+            // =====================================================
+            var paymentsPerMinute = builder.Configuration
+                .GetValue<int?>("RateLimiting:PaymentsPerMinute") ?? 5;
+            var authPerMinute = builder.Configuration
+                .GetValue<int?>("RateLimiting:AuthPerMinute") ?? 10;
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode =
+                    StatusCodes.Status429TooManyRequests;
+                // One bucket per authenticated user so a single account cannot
+                // flood checkout creation, falling back to the client IP.
+                options.AddPolicy("payments-create", context =>
+                {
+                    var userId = context.User
+                        .FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    var key = !string.IsNullOrEmpty(userId)
+                        ? $"user:{userId}"
+                        : $"ip:{context.Connection.RemoteIpAddress}";
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        key,
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = paymentsPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        });
+                });
+                options.AddPolicy("auth", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        $"ip:{context.Connection.RemoteIpAddress}",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = authPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }));
+            });
             // =====================================================
             // CONTROLLERS
             // =====================================================
@@ -348,6 +394,9 @@ namespace Task_Management_API
             app.UseCors();
             app.UseAuthentication();
             app.UseAuthorization();
+            // Runs after authorization so the payment policy can key on the
+            // authenticated user rather than only the remote IP.
+            app.UseRateLimiter();
             app.MapControllers();
             // Keep the MCP endpoint on the conventional /mcp path. Calling
             // MapMcp() without a pattern maps the Streamable HTTP transport

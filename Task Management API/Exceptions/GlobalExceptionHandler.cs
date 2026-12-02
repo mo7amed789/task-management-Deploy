@@ -90,6 +90,107 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                     ProblemDetails = usageProblem
                 });
         }
+        if (exception is PaymentNotFoundException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+
+            var notFoundProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Payment not found.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = notFoundProblem
+                });
+        }
+        if (exception is PaymentValidationException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+
+            var validationProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid payment request.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = validationProblem
+                });
+        }
+        if (exception is PaymentConflictException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+
+            var conflictProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Payment already in progress.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = conflictProblem
+                });
+        }
+        if (exception is PaymentConfigurationException)
+        {
+            httpContext.Response.StatusCode =
+                StatusCodes.Status503ServiceUnavailable;
+
+            var configurationProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "Payments are not available.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = configurationProblem
+                });
+        }
+        if (exception is PaymentProviderException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status502BadGateway;
+
+            var providerProblem = new ProblemDetails
+            {
+                Status = StatusCodes.Status502BadGateway,
+                Title = "Payment provider error.",
+                Detail = exception.Message,
+                Instance = httpContext.Request.Path
+            };
+
+            return await _problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    Exception = exception,
+                    ProblemDetails = providerProblem
+                });
+        }
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,

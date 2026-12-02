@@ -2,11 +2,34 @@
 
 ## Status
 
-Proposed — implementation has not started.
+Test-mode verified end to end — server-side checkout, idempotent creation, HMAC-verified webhook fulfillment, payment status polling, audit events, and admin-only refunds are implemented, and one real Paymob test-mode payment completed against the sandbox: the Intention API returned a hosted checkout, the card was authorised through the 3DS emulator, the signed webhook reached the API, and the payment moved `Pending → Paid` while the Pro subscription was created/extended.
+
+Rate limiting and the admin refund screen are now in place and verified against Paymob test mode: `POST /Payments` allows 5 requests per minute per user (429 afterwards), `Auth/login`, `Auth/register` and `Auth/refresh` allow 10 per minute per IP, `GET /Payments` is admin-only (403 for normal users), and an admin refund driven from the UI moved the payment to `Refunded`, cancelled the linked subscription, and recorded an audit event with the admin as actor.
+
+Remaining before live: live Paymob keys and integration ID, and a stable public `Payments:PublicBaseUrl` (the local run used a temporary Cloudflare quick tunnel, which is not production-worthy) with the webhook URL registered on the live integration.
 
 ## Date
 
 2026-12-01
+
+## Configuration
+
+Local settings live in the gitignored `Task Management API/appsettings.json`:
+
+- `Paymob:SecretKey` — Paymob secret key (server only, never sent to the browser)
+- `Paymob:PublicKey` — Paymob public key used to build the hosted checkout URL
+- `Paymob:IntegrationId` — numeric payment integration ID
+- `Paymob:HmacSecret` — HMAC secret used to verify callbacks
+- `Paymob:BaseUrl` — defaults to `https://accept.paymob.com`
+- `Paymob:CheckoutBaseUrl` — defaults to `https://eg.checkout.paymob.com`
+- `Paymob:BillingPhoneNumber` — billing phone fallback until phone collection is added
+- `Payments:PublicBaseUrl` — publicly reachable API origin used for the webhook URL (must be a real public HTTPS host; a temporary tunnel is fine only for local sandbox tests)
+- `Payments:FrontendBaseUrl` — frontend origin used for the post-payment redirect
+- `Payments:SubscriptionDurationDays` — default `30`
+- `RateLimiting:PaymentsPerMinute` — optional, default `5` per user
+- `RateLimiting:AuthPerMinute` — optional, default `10` per IP
+
+The Pro price is seeded at `19900` minor units (199 EGP) per 30-day period and can be changed in `AppDbContext`.
 
 ## Scope
 

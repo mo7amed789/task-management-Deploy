@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Task_Management_API.Dtos;
 using Task_Management_API.Dtos.Auth;
 using Task_Management_API.Services.Interfaces;
@@ -16,6 +17,7 @@ namespace Task_Management_API.Controllers
             _authService = authService;
         }
         [HttpPost("refresh")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> RefreshToken(
         [FromBody] RefreshTokenDto request)
         {
@@ -30,6 +32,7 @@ namespace Task_Management_API.Controllers
 
         // POST: api/Auth/register
         [HttpPost("register")]
+        [EnableRateLimiting("auth")]
         public async Task<ActionResult<AuthResponseDto>> Register(
             RegisterDto registerDto)
         {
@@ -50,6 +53,7 @@ namespace Task_Management_API.Controllers
 
         // POST: api/Auth/login
         [HttpPost("login")]
+        [EnableRateLimiting("auth")]
         public async Task<ActionResult<AuthResponseDto>> Login(
             LoginDto loginDto)
         {

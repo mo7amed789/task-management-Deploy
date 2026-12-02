@@ -19,6 +19,7 @@ namespace Task_Management_API.Data
         public DbSet<Plan> Plans { get; set; }
         public DbSet<Subscription> Subscriptions { get; set; }
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<PaymentEvent> PaymentEvents { get; set; }
         public DbSet<McpUsage> McpUsages { get; set; }
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -143,6 +144,11 @@ namespace Task_Management_API.Data
                     .HasForeignKey(x => x.SubscriptionId)
                     .OnDelete(DeleteBehavior.Restrict);
 
+                entity.HasOne(x => x.Plan)
+                    .WithMany()
+                    .HasForeignKey(x => x.PlanId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 entity.Property(x => x.Status)
                     .HasConversion<int>();
 
@@ -153,6 +159,18 @@ namespace Task_Management_API.Data
                 entity.Property(x => x.Provider)
                     .HasMaxLength(50)
                     .IsRequired();
+            });
+
+            modelBuilder.Entity<PaymentEvent>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+
+                entity.HasIndex(x => x.PaymentId);
+
+                entity.HasOne(x => x.Payment)
+                    .WithMany(x => x.Events)
+                    .HasForeignKey(x => x.PaymentId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<McpUsage>(entity =>
@@ -188,7 +206,7 @@ namespace Task_Management_API.Data
         Id = 2,
         Code = PlanCode.Pro,
         Name = "Pro",
-        PriceMinor = 0,
+        PriceMinor = 19900,
         Currency = "EGP",
         ActiveTaskLimit = 500,
         McpEnabled = true,
